@@ -38,6 +38,7 @@
         <button class="btn ghost small" id="reset" style="color:#a3261f">Reset all scores</button>
       </div>
     </div>
+    <div class="card"><h2>Live ranking</h2><ul class="rows" id="rank"></ul><p id="feed" style="margin-top:10px"></p></div>
     <div id="players"></div>
     <div class="card"><h2>Photos</h2><p>Hiding removes a photo from the gallery and the TV.</p><div class="grid" id="grid" style="margin-top:12px"></div></div>
   </div>
@@ -55,7 +56,11 @@ async function load() {
   sessionStorage.setItem('xmas_admin', key);
   $('login').classList.add('hide'); $('main').classList.remove('hide');
   const b = await XMAS.board();
-  $('gstate').textContent = `${b.found}/${b.total} trees found · hunt is ${b.game_open ? 'OPEN' : 'CLOSED'}`;
+  $('gstate').innerHTML = `${b.found}/${b.total} trees found · hunt is <b>${b.game_open ? 'OPEN' : 'CLOSED'}</b> · updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`;
+  let medal = 0;
+  $('rank').innerHTML = b.players.map((p, i) => { let r = i + 1; if (p.eligible && medal < 3 && p.score > 0) r = ['🥇','🥈','🥉'][medal++];
+    return `<li class="row${p.eligible ? '' : ' house'}"><span class="rank">${r}</span><span class="name">${esc(p.name)}<small>${p.trees} trees${p.challenge ? ' · ⭐ challenge' : ''}${p.eligible ? '' : ' · 🏠'}</small></span><span class="score">${p.score}</span></li>`; }).join('');
+  $('feed').textContent = b.recent.length ? 'Latest: ' + b.recent.map(r => `${r.name} #${r.num} (${new Date(r.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})})`).join(' · ') : 'No trees found yet.';
   $('openBtn').textContent = b.game_open ? 'Close the hunt' : 'Open the hunt';
   $('openBtn').onclick = async () => { await A('set_open', { open: !b.game_open }); load(); };
   $('players').innerHTML = players.map(p => `
@@ -83,6 +88,7 @@ $('reset').onclick = async () => { if (confirm('Erase all claimed trees and chal
 $('go').onclick = () => { key = $('key').value.trim(); load(); };
 if (XMAS.DEMO) $('demo').classList.remove('hide');
 if (key) load();
+setInterval(() => { const a = document.activeElement; if (key && !document.hidden && !(a && a.tagName === 'INPUT')) load(); }, 15000);
 </script>
 </body>
 </html>
