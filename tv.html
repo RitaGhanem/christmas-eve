@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tree Hunt — Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<style>
+  body{padding:0;overflow:hidden;height:100vh}
+  .tv{display:grid;grid-template-columns:1.05fr 1fr;gap:3vw;height:100vh;padding:4vh 4vw;position:relative;z-index:1}
+  .tv h1{font-family:var(--serif);font-size:5.4vh;margin:0;line-height:1}
+  .tv .kick{font:700 1.7vh var(--sans);letter-spacing:.4em;text-transform:uppercase;color:var(--gold-l);margin-bottom:1.2vh}
+  .tv .progress{height:1.8vh;margin:2.4vh 0 1vh}
+  .tv .count{font:600 2.2vh var(--sans);color:var(--gold-l);margin-bottom:2.4vh}
+  .tv .rows .row{padding:.7vh .6vw;border-color:rgba(247,239,226,.1)}
+  .tv .row .name{font-size:2.9vh;color:var(--cream)}
+  .tv .row .name small{display:inline;margin-inline-start:1vw;font-size:1.6vh;color:var(--gold-l);opacity:.8}
+  .tv .rank{width:5vh;font-size:2.6vh;color:var(--gold-l)} .tv .rank.m{font-size:3.6vh}
+  .tv .row .score{font-size:3.4vh;color:#fff}
+  .tv .row.house{opacity:.6}
+  .stage{position:relative;border-radius:2vh;overflow:hidden;background:#20070a;box-shadow:0 2vh 6vh rgba(0,0,0,.4)}
+  .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1.2s}
+  .stage img.on{opacity:1}
+  .stage .cap{position:absolute;left:0;right:0;bottom:0;padding:6vh 2vw 2vh;background:linear-gradient(transparent,rgba(0,0,0,.75));font:600 2.4vh var(--sans)}
+  .stage .cap b{color:var(--gold-l)}
+  .stage .none{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--serif);font-size:4vh;color:var(--gold-l);text-align:center;padding:4vh}
+  .flash{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;z-index:9;background:var(--paper);color:var(--ink);padding:3vh 5vw;border-radius:3vh;font:800 5vh var(--sans);transition:all .4s;text-align:center;box-shadow:0 3vh 8vh rgba(0,0,0,.5)}
+  .flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  .flash small{display:block;font:600 2.4vh var(--sans);color:var(--muted);margin-top:1vh}
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<div class="tv">
+  <div>
+    <div class="kick">Christmas Eve 2026 · Live</div>
+    <h1>The Great Tree Hunt</h1>
+    <div class="progress"><i id="prog" style="width:0"></i></div>
+    <div class="count" id="count"></div>
+    <ul class="rows" id="rows"></ul>
+  </div>
+  <div class="stage" id="stage"><div class="none" id="none">Photos will appear here 📸</div><div class="cap" id="cap"></div></div>
+</div>
+<div class="flash" id="flash"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let seen = null, photos = [], idx = 0;
+async function board() {
+  let b; try { b = await XMAS.board(); } catch (e) { return; }
+  $('prog').style.width = (100 * b.found / b.total) + '%';
+  $('count').textContent = `${b.found} of ${b.total} trees found` + (b.game_open ? '' : ' · hunt closed');
+  let medal = 0;
+  $('rows').innerHTML = b.players.map((p, i) => {
+    let r = i + 1, m = '';
+    if (p.eligible && medal < 3 && p.score > 0) { r = ['🥇','🥈','🥉'][medal++]; m = ' m'; }
+    const sub = [`${p.trees} tree${p.trees === 1 ? '' : 's'}`, p.challenge ? '⭐ secret challenge' : '', p.eligible ? '' : '🏠 house team'].filter(Boolean).join(' · ');
+    return `<li class="row${p.eligible ? '' : ' house'}"><span class="rank${m}">${r}</span><span class="name">${esc(p.name)}<small>${sub}</small></span><span class="score">${p.score}</span></li>`;
+  }).join('');
+  const top = b.recent[0];
+  const key = top ? top.name + top.num + top.at : '';
+  if (seen !== null && key && key !== seen) {
+    $('flash').innerHTML = `🎄 ${esc(top.name)} found #${top.num}!<small>${b.found} / ${b.total}</small>`;
+    $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 3500);
+  }
+  seen = key;
+}
+async function loadPhotos() { try { photos = await XMAS.photos(); } catch (e) {} $('none').style.display = photos.length ? 'none' : ''; }
+function next() {
+  if (!photos.length) return;
+  idx = (idx + 1) % Math.min(photos.length, 40);
+  const p = photos[idx], img = new Image();
+  img.onload = () => {
+    const st = $('stage'); st.querySelectorAll('img').forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 1300); });
+    st.insertBefore(img, $('cap')); requestAnimationFrame(() => img.classList.add('on'));
+    $('cap').innerHTML = `<b>${esc(p.name)}</b>${p.caption ? ' — ' + esc(p.caption) : ''}`;
+  };
+  img.src = XMAS.url(p.path);
+}
+(function () { const s = $('snow'); for (let i = 0; i < 40; i++) { const f = document.createElement('i'); const z = 2 + Math.random() * 4;
+  f.style.cssText = `left:${Math.random()*100}%;width:${z}px;height:${z}px;animation-duration:${10+Math.random()*14}s;animation-delay:${-Math.random()*24}s`; s.appendChild(f); } })();
+board(); loadPhotos().then(next);
+setInterval(board, 5000); setInterval(loadPhotos, 30000); setInterval(next, 7000);
+</script>
+</body>
+</html>
